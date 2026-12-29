@@ -224,19 +224,14 @@ def main() -> None:
 
     cli.build_overlays = build_overlays_without_duplicate_rank
 
-    # The video agent's ranked-list showcase has a final recap card that says
-    # "PRODUCT LINKS IN THE DESCRIPTION". Keep its brief per-product callout
-    # panels, but suppress that promotional recap for Shorts.
-    for class_name in ("ListShowcase", "BroadcastHUD"):
-        original_class = getattr(cli, class_name)
-
-        class ShortsCalloutOnly(original_class):
-            def __init__(self, *callout_args, **callout_kwargs):
-                super().__init__(*callout_args, **callout_kwargs)
-                self.recap_start = float("inf")
-
-        ShortsCalloutOnly.__name__ = class_name
-        setattr(cli, class_name, ShortsCalloutOnly)
+    # Replace the source renderer's default ranked-list callout only for this
+    # Shorts run. The custom recap uses the reference's centered title and
+    # sequential card-rise animation with a sage/olive/jade botanical palette.
+    # Other templates and the connected video-agent repository remain untouched.
+    if template == "list":
+        from shorts_list_visuals import BotanicalListShowcase
+        cli.ListShowcase = BotanicalListShowcase
+        cli.BroadcastHUD = BotanicalListShowcase
 
     cli.run_render(args, cfg, project, entries, warnings, script)
 
