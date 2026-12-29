@@ -178,8 +178,10 @@ def main() -> None:
     cfg["cta"]["intro"] = False
     cfg["cta"]["outro"] = False
     cfg["disclosure"]["mode"] = "description_only"
-    cfg["length"].update({"min_minutes": 0.05, "max_minutes": 0.49, "target_minutes": 0.42})
+    # Preserve the established Shorts timing window for every existing template.
+    cfg["length"].update({"min_minutes": 0.10, "max_minutes": 0.50, "target_minutes": 0.42})
     if template == "list":
+        cfg["length"].update({"min_minutes": 0.05, "max_minutes": 0.49, "target_minutes": 0.42})
         cfg["video"]["cinematic"] = False
     import yaml
 
