@@ -44,7 +44,7 @@ def _apply_shorts_voice_rate(cfg: dict, voice_key: str) -> dict:
 
 
 def _build_render_args(project_name: str, template: str, voice: str) -> Namespace:
-    """Use the saved selection and local prescan without remote vision-provider calls."""
+    """Ordinary templates use local prescan without remote vision; list mode replaces indexing entirely."""
     return Namespace(
         asin=project_name,
         length="shorts",
@@ -54,9 +54,8 @@ def _build_render_args(project_name: str, template: str, voice: str) -> Namespac
         height=1920,
         fps=None,
         crf=None,
-        # The video agent's local prescan and selection.json remain active. Remote
-        # vision screening is deliberately skipped for Shorts so provider quotas or
-        # outages cannot consume the entire 30-minute render job.
+        # Ordinary Shorts skip remote vision screening. The dedicated list template
+        # replaces build_index_for entirely, so it also skips local prescan and selection.json.
         no_vision=True,
         reselect=False,
         all_assets=False,
@@ -80,7 +79,10 @@ def _list_fast_asset_index(project):
         if not folder.is_dir():
             raise SystemExit(f"{product.asin}: assets/ folder is missing.")
         candidates = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in image_ext]
-        pinned = {str(x).casefold() for x in (product.facts.get("assets_pin") or [])}
+        pinned_values = product.facts.get("assets_pin") or []
+        if isinstance(pinned_values, str):
+            pinned_values = [pinned_values]
+        pinned = {str(x).casefold() for x in pinned_values}
         def rank(path):
             stem = re.sub(r"[^a-z0-9]+", "", path.stem.casefold())
             if path.name.casefold() in pinned:

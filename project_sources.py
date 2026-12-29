@@ -189,7 +189,7 @@ def prepare_project(
         _copy_project_folder(folder, shorts_projects / folder.name)
 
     # Rendering always runs from the checked-out video-agent package. When the
-    # control-center is selected, stage its exact folders there, replacing any
+    # affiliate-auto-video-gen is selected, stage its exact folders there, replacing any
     # same-named video-agent folders so facts/assets cannot be mixed.
     if source_name == "affiliate-auto-video-gen":
         for folder in staged_sources:

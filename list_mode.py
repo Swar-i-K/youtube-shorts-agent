@@ -31,9 +31,9 @@ def validate(project) -> tuple[list[str], list[str]]:
         errors.append("The list template requires list.yaml.")
     if not 3 <= len(project.products) <= 10:
         errors.append(f"List Shorts require 3–10 products; found {len(project.products)}.")
-    labels = [_product_label(p, p.name) for p in project.products]
+    labels = [_product_label(p, "") for p in project.products]
     if any(not label for label in labels):
-        errors.append("Every listed product needs a short_name, brand or product_name in facts.yaml.")
+        errors.append("Every listed product needs a short_name, brand or product_name in facts.yaml; ASINs are not spoken as product names.")
     if len({x.casefold() for x in labels}) != len(labels):
         errors.append("Product spoken names must be unique; set distinct short_name values in facts.yaml.")
     for product in project.products:

@@ -50,7 +50,7 @@ class ProjectSourceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_control_center_list_stages_project_and_all_linked_facts(self):
+    def test_auto_video_gen_list_stages_project_and_all_linked_facts(self):
         # A same-ASIN video-agent folder already exists. Explicit source choice
         # must replace it in the render workspace rather than mix old assets.
         write_product(self.video_root / "projects", "B0TEST0001", "OldVideoAgent")
@@ -102,7 +102,7 @@ class ProjectSourceTests(unittest.TestCase):
         errors, _warnings = proj.validate(loaded)
         self.assertEqual(errors, [])
 
-    def test_auto_uses_control_center_when_project_exists_only_there(self):
+    def test_auto_uses_auto_video_gen_when_project_exists_only_there(self):
         write_product(self.control_root / "projects", "B0TEST0001", "AutoOnly")
         source, folder = resolve_project_source(
             "B0TEST0001",
@@ -125,7 +125,7 @@ class ProjectSourceTests(unittest.TestCase):
         self.assertEqual(source, "amazon-video-agent")
         self.assertEqual(folder.parent, self.video_root / "projects")
 
-    def test_case_insensitive_source_selection_preserves_actual_folder_name(self):
+    def test_case_insensitive_auto_video_gen_selection_preserves_actual_folder_name(self):
         write_product(self.control_root / "projects", "B0TEST0001", "AutoOnly")
         (self.control_root / "projects" / "5-Heated-Coffee-Mugs").mkdir()
         source, folder = resolve_project_source(
