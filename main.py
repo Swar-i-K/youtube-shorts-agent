@@ -26,6 +26,7 @@ import exporters
 import scriptgen
 import llm
 import project as proj
+import list_mode
 
 ROOT = Path(__file__).parent
 
@@ -57,8 +58,11 @@ def run(root: Path = ROOT, cfg: dict | None = None, only: str | None = None, out
     today = today or date.today().isoformat()
     out_base = out_base or root / "output"
     only = (only if only is not None else os.environ.get("PROJECT", "all")).strip()
+    template = os.environ.get("TEMPLATE", "").strip().lower()
+    if template == "list" and only.lower() in ("", "all"):
+        raise ValueError("The list template requires one exact list.yaml project; PROJECT=all is not supported.")
     style_path = root / cfg["voice"]["style_file"]
-    style_text = style_path.read_text(encoding="utf-8") if style_path.exists() else ""
+    style_text = "" if template == "list" else (style_path.read_text(encoding="utf-8") if style_path.exists() else "")
 
     names = proj.list_projects(root) if only.lower() in ("", "all") else [only]
     if not names:
@@ -72,14 +76,25 @@ def run(root: Path = ROOT, cfg: dict | None = None, only: str | None = None, out
             p = proj.load_project(root, name)
             name = p.name
             r["project"] = name
-            errors, warnings = proj.validate(p)
-            if errors:
-                r.update(status="blocked", detail="; ".join(errors), dir=exporters.write_blocked(out_base, name, errors, warnings))
+            if template == "list":
+                if p.conf.get("shorts_source_kind") != "list":
+                    raise proj.ProjectError("The list template can only run on a project containing list.yaml.")
+                errors, warnings = list_mode.validate(p)
+                if errors:
+                    r.update(status="blocked", detail="; ".join(errors), dir=exporters.write_blocked(out_base, name, errors, warnings))
+                else:
+                    w = list_mode.write_project(out_base, p, cfg, today)
+                    r.update(status="success", dir=w["dir"], minutes=w["minutes"], lines=w["lines"],
+                             keyword_issues=0, notes=0)
             else:
-                script = scriptgen.make_script(p, cfg, style_text)
-                w = exporters.write_project(out_base, p, script, errors, warnings, today)
-                r.update(status="success", dir=w["dir"], minutes=w["minutes"], lines=w["lines"],
-                         keyword_issues=len(script["keyword_issues"]), notes=len(script["notes"]))
+                errors, warnings = proj.validate(p)
+                if errors:
+                    r.update(status="blocked", detail="; ".join(errors), dir=exporters.write_blocked(out_base, name, errors, warnings))
+                else:
+                    script = scriptgen.make_script(p, cfg, style_text)
+                    w = exporters.write_project(out_base, p, script, errors, warnings, today)
+                    r.update(status="success", dir=w["dir"], minutes=w["minutes"], lines=w["lines"],
+                             keyword_issues=len(script["keyword_issues"]), notes=len(script["notes"]))
         except llm.LLMUnavailable as e:
             r.update(status="failed", detail=f"{e}. Add GROQ_API_KEY as an Actions secret.")
         except (proj.ProjectError, RuntimeError, ValueError) as e:

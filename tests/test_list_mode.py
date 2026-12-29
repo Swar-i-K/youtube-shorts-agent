@@ -1,0 +1,54 @@
+"""Offline tests for the deterministic fast list Shorts package."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import list_mode
+
+
+class FastListTests(unittest.TestCase):
+    def setUp(self):
+        self.products = [
+            SimpleNamespace(name=f"B0TEST000{i}", facts={
+                "short_name": f"Brand {i}", "brand": f"Brand {i}",
+                "product_name": f"Brand {i} product", "affiliate_url": f"https://link.amazon/{i}"
+            })
+            for i in range(1, 6)
+        ]
+        self.project = SimpleNamespace(
+            name="Top-5-Test-Products",
+            products=self.products,
+            labels=[f"Brand {i}" for i in range(1, 6)],
+            facts={"category": "test products", "keywords": ["test products", "product list"]},
+            conf={"shorts_source_kind": "list", "title": "Top 5 test products", "order": "countdown"},
+        )
+        self.cfg = {"shorts_timing": {"wpm": 155, "pause_sentence": 0.12, "pause_section": 0.04,
+                                     "lead_in": 0.2, "tail": 2.0}}
+
+    def test_fast_script_keeps_all_products_in_source_order_and_one_cta(self):
+        script = list_mode.build_script(self.project, self.cfg)
+        self.assertEqual(script["product_names"], [f"Brand {i}" for i in range(1, 6)])
+        self.assertEqual([s["product"] for s in script["segments"][1:-1]], ["1", "2", "3", "4", "5"])
+        self.assertEqual(sum(s["text"] == list_mode.CTA for s in script["segments"]), 1)
+        self.assertLess(script["estimated_seconds"], 30)
+
+    def test_writer_exports_parser_compatible_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = list_mode.write_project(Path(tmp), self.project, self.cfg, "2026-12-29")
+            content = (Path(tmp) / self.project.name / "script.md").read_text(encoding="utf-8")
+            self.assertIn("## hook", content)
+            self.assertIn("product: 5", content)
+            self.assertIn("The links are in the comments.", content)
+            self.assertEqual(result["lines"], 7)
+
+    def test_validation_requires_affiliate_urls_and_unique_spoken_names(self):
+        self.products[1].facts["affiliate_url"] = ""
+        errors, _ = list_mode.validate(self.project)
+        self.assertTrue(any("affiliate_url" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()

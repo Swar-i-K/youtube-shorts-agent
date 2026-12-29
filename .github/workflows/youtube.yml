@@ -12,13 +12,13 @@ on:
         required: true
         type: choice
         default: auto
-        options: [auto, amazon-video-agent, affiliate-control-center]
+        options: [auto, amazon-video-agent, affiliate-auto-video-gen]
       template:
         description: "Video visual template"
         required: true
         type: choice
         default: best
-        options: [best, one, two, three, four, five]
+        options: [best, one, two, three, four, five, list]
       allow_inworld_paid_tts:
         description: "Allow usage-billed Inworld TTS for this run (only if enabled in the video-agent config)"
         required: true
@@ -87,12 +87,12 @@ jobs:
           path: video-agent
           lfs: false
 
-      - name: Checkout Affiliate Control Center
+      - name: Checkout Affiliate Auto Video Gen
         uses: actions/checkout@v4
         with:
-          repository: Swar-i-K/affiliate-control-center
+          repository: Swar-i-K/affiliate-auto-video-gen
           ref: main
-          path: affiliate-control-center
+          path: affiliate-auto-video-gen
           lfs: false
 
       - name: Set up Python

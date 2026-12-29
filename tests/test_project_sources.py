@@ -42,7 +42,7 @@ class ProjectSourceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.shorts_root = self.root / "shorts-agent"
         self.video_root = self.root / "amazon-video-agent"
-        self.control_root = self.root / "affiliate-control-center"
+        self.control_root = self.root / "affiliate-auto-video-gen"
         for path in (self.shorts_root / "projects", self.video_root / "projects",
                      self.control_root / "projects"):
             path.mkdir(parents=True, exist_ok=True)
@@ -50,13 +50,13 @@ class ProjectSourceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_control_center_list_stages_project_and_all_linked_facts(self):
+    def test_auto_video_gen_list_stages_project_and_all_linked_facts(self):
         # A same-ASIN video-agent folder already exists. Explicit source choice
         # must replace it in the render workspace rather than mix old assets.
         write_product(self.video_root / "projects", "B0TEST0001", "OldVideoAgent")
-        write_product(self.control_root / "projects", "B0TEST0001", "ControlFirst")
-        write_product(self.control_root / "projects", "B0TEST0002", "ControlSecond")
-        write_product(self.control_root / "projects", "B0TEST0003", "ControlThird")
+        write_product(self.control_root / "projects", "B0TEST0001", "AutoFirst")
+        write_product(self.control_root / "projects", "B0TEST0002", "AutoSecond")
+        write_product(self.control_root / "projects", "B0TEST0003", "AutoThird")
 
         project_folder = self.control_root / "projects" / "5-Heated-Coffee-Mugs"
         project_folder.mkdir()
@@ -68,14 +68,14 @@ class ProjectSourceTests(unittest.TestCase):
 
         result = prepare_project(
             "5-Heated-Coffee-Mugs",
-            "affiliate-control-center",
+            "affiliate-auto-video-gen",
             shorts_root=self.shorts_root,
             video_agent_root=self.video_root,
-            affiliate_control_center_root=self.control_root,
+            affiliate_auto_video_gen_root=self.control_root,
             fetch_lfs=False,
         )
 
-        self.assertEqual(result["source"], "affiliate-control-center")
+        self.assertEqual(result["source"], "affiliate-auto-video-gen")
         self.assertEqual(result["project"], "5-Heated-Coffee-Mugs")
         self.assertEqual(result["linked_products"], ["B0TEST0002", "B0TEST0003", "B0TEST0001"])
 
@@ -91,7 +91,7 @@ class ProjectSourceTests(unittest.TestCase):
             self.assertTrue((projects_root / "B0TEST0003" / "facts.yaml").is_file())
             self.assertEqual(
                 (projects_root / "B0TEST0001" / "assets" / "product-image-01.jpg").read_bytes(),
-                b"ControlFirst-image",
+                b"AutoFirst-image",
             )
 
         # Mixed-case list folder names and linked facts load through the same
@@ -102,20 +102,20 @@ class ProjectSourceTests(unittest.TestCase):
         errors, _warnings = proj.validate(loaded)
         self.assertEqual(errors, [])
 
-    def test_auto_uses_control_center_when_project_exists_only_there(self):
-        write_product(self.control_root / "projects", "B0TEST0001", "ControlOnly")
+    def test_auto_uses_auto_video_gen_when_project_exists_only_there(self):
+        write_product(self.control_root / "projects", "B0TEST0001", "AutoOnly")
         source, folder = resolve_project_source(
             "B0TEST0001",
             "auto",
             self.video_root / "projects",
             self.control_root / "projects",
         )
-        self.assertEqual(source, "affiliate-control-center")
+        self.assertEqual(source, "affiliate-auto-video-gen")
         self.assertEqual(folder.name, "B0TEST0001")
 
     def test_auto_preserves_video_agent_precedence_for_duplicate_names(self):
         write_product(self.video_root / "projects", "B0TEST0001", "VideoAgent")
-        write_product(self.control_root / "projects", "B0TEST0001", "ControlCenter")
+        write_product(self.control_root / "projects", "B0TEST0001", "AutoVideoGen")
         source, folder = resolve_project_source(
             "B0TEST0001",
             "auto",
@@ -125,16 +125,16 @@ class ProjectSourceTests(unittest.TestCase):
         self.assertEqual(source, "amazon-video-agent")
         self.assertEqual(folder.parent, self.video_root / "projects")
 
-    def test_case_insensitive_source_selection_preserves_actual_folder_name(self):
-        write_product(self.control_root / "projects", "B0TEST0001", "ControlOnly")
+    def test_case_insensitive_auto_video_gen_selection_preserves_actual_folder_name(self):
+        write_product(self.control_root / "projects", "B0TEST0001", "AutoOnly")
         (self.control_root / "projects" / "5-Heated-Coffee-Mugs").mkdir()
         source, folder = resolve_project_source(
             "5-heated-coffee-mugs",
-            "affiliate-control-center",
+            "affiliate-auto-video-gen",
             self.video_root / "projects",
             self.control_root / "projects",
         )
-        self.assertEqual(source, "affiliate-control-center")
+        self.assertEqual(source, "affiliate-auto-video-gen")
         self.assertEqual(folder.name, "5-Heated-Coffee-Mugs")
 
 

@@ -11,6 +11,7 @@ import os
 import sys
 from argparse import Namespace
 from pathlib import Path
+import re
 
 
 def _apply_shorts_timing(cfg: dict, shorts_timing: dict | None = None) -> dict:
@@ -43,7 +44,7 @@ def _apply_shorts_voice_rate(cfg: dict, voice_key: str) -> dict:
 
 
 def _build_render_args(project_name: str, template: str, voice: str) -> Namespace:
-    """Use the saved selection and local prescan without remote vision-provider calls."""
+    """Ordinary templates use local prescan without remote vision; list mode replaces indexing entirely."""
     return Namespace(
         asin=project_name,
         length="shorts",
@@ -53,9 +54,8 @@ def _build_render_args(project_name: str, template: str, voice: str) -> Namespac
         height=1920,
         fps=None,
         crf=None,
-        # The video agent's local prescan and selection.json remain active. Remote
-        # vision screening is deliberately skipped for Shorts so provider quotas or
-        # outages cannot consume the entire 30-minute render job.
+        # Ordinary Shorts skip remote vision screening. The dedicated list template
+        # replaces build_index_for entirely, so it also skips local prescan and selection.json.
         no_vision=True,
         reselect=False,
         all_assets=False,
@@ -63,6 +63,67 @@ def _build_render_args(project_name: str, template: str, voice: str) -> Namespac
         no_length_check=False,
         cmd="render",
     )
+
+
+
+def _list_fast_asset_index(project):
+    """Choose exactly one readable still per list product without invoking any asset analyser."""
+    if not project.compare or project.compare.get("kind") != "list":
+        raise SystemExit("The list template requires a list.yaml render project.")
+    from PIL import Image
+
+    image_ext = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+    entries = []
+    for index, (product, label) in enumerate(zip(project.compare["products"], project.compare["labels"]), 1):
+        folder = product.assets_dir
+        if not folder.is_dir():
+            raise SystemExit(f"{product.asin}: assets/ folder is missing.")
+        candidates = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in image_ext]
+        pinned_values = product.facts.get("assets_pin") or []
+        if isinstance(pinned_values, str):
+            pinned_values = [pinned_values]
+        pinned = {str(x).casefold() for x in pinned_values}
+        def rank(path):
+            stem = re.sub(r"[^a-z0-9]+", "", path.stem.casefold())
+            if path.name.casefold() in pinned:
+                return (0, path.name.casefold())
+            if stem in {"productimage01", "productimage1", "main", "primary", "hero", "image01", "image1"}:
+                return (1, path.name.casefold())
+            return (2, path.name.casefold())
+        chosen = None
+        width = height = 0
+        for path in sorted(candidates, key=rank):
+            try:
+                with Image.open(path) as im:
+                    im.verify()
+                with Image.open(path) as im:
+                    width, height = im.size
+                if width > 0 and height > 0:
+                    chosen = path
+                    break
+            except Exception:
+                continue
+        if chosen is None:
+            raise SystemExit(f"{product.asin}: no readable product image found in {folder}; list mode requires one image per product.")
+        entries.append({
+            "id": f"P{index}-A01",
+            "file": chosen.name,
+            "kind": "image",
+            "usable": True,
+            "reason": "",
+            "description": f"{label} product image",
+            "shows_product": True,
+            "price_ui": False,
+            "logo_watermark": False,
+            "width": int(width),
+            "height": int(height),
+            "duration": 0.0,
+            "path": str(chosen),
+            "product": str(index),
+            "label": label,
+        })
+        print(f"  list image {index}/{len(project.compare['products'])}: {product.asin}/{chosen.name}")
+    return entries
 
 
 def main() -> None:
@@ -74,6 +135,27 @@ def main() -> None:
     os.chdir(video_root)  # the video agent resolves config.yaml and projects/ from its working directory
 
     from adagent import cli  # imported only after the connected checkout is on sys.path
+
+    template = os.environ.get("TEMPLATE", "best").strip().lower()
+    if template == "list":
+        original_load_config = cli.load_config
+        def load_config_with_list_template():
+            config = original_load_config()
+            import copy
+            templates = config.setdefault("templates", {})
+            if "list" not in templates:
+                base = copy.deepcopy(templates.get("best") or next(iter(templates.values())))
+                base["label"] = "Fast Product List"
+                templates["list"] = base
+            return config
+        cli.load_config = load_config_with_list_template
+        def fast_index(project, cfg, **kwargs):
+            return _list_fast_asset_index(project)
+        cli.A.build_index_for = fast_index
+        from adagent import selection as selection_module
+        selection_module.record_usage = lambda *args, **kwargs: None
+        # No image/video provider, local prescan, selection manifest, usage-history update or thumbnail analysis runs in list mode.
+        cli.TH.generate_thumbnail = lambda *args, **kwargs: "Skipped for list fast mode"
 
     project_name = os.environ.get("VIDEO_PROJECT", "").strip()
     if not project_name:
@@ -96,7 +178,11 @@ def main() -> None:
     cfg["cta"]["intro"] = False
     cfg["cta"]["outro"] = False
     cfg["disclosure"]["mode"] = "description_only"
+    # Preserve the established Shorts timing window for every existing template.
     cfg["length"].update({"min_minutes": 0.10, "max_minutes": 0.50, "target_minutes": 0.42})
+    if template == "list":
+        cfg["length"].update({"min_minutes": 0.05, "max_minutes": 0.49, "target_minutes": 0.42})
+        cfg["video"]["cinematic"] = False
     import yaml
 
     shorts_config = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8")) or {}
