@@ -606,7 +606,7 @@ def enforce_shorts_cta(segs: list, project) -> list:
         if banned.search(text):
             continue
         narration = cta_pattern.sub("", text)
-        narration = re.sub(r"\s+", " ", narration)
+        narration = re.sub(r"\s+", " ", narration).strip(" \t,;:-")
         narration = re.sub(r"\s+([.!?])", r"\1", narration)
         narration = re.sub(r"[.!?]{2,}", ".", narration).strip()
         if not narration or len(re.findall(r"[A-Za-z0-9'’\-]+", narration)) < 3:
