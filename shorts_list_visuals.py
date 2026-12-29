@@ -214,7 +214,14 @@ class BotanicalListShowcase:
         cols, rows, margin, gap, card_w, top, card_h, row_gap = self._layout()
         # Background and title settle first; cards rise sequentially from the lower-left.
         bg_alpha = min(1.0, max(0.0, elapsed / 0.24))
-        base = frame.astype(np.float32) * (1.0 - bg_alpha) + target[:, :, :3][:, :, ::-1].astype(np.float32) * bg_alpha
+        # Keep cards hidden in the base layer so each one appears only on its own entrance.
+        base_layer = Image.new("RGBA", (self.W, self.H), BG)
+        header_h = max(0, top - int(self.H*.01))
+        base_layer.alpha_composite(Image.fromarray(target).crop((0, 0, self.W, header_h)), (0, 0))
+        footer_y = int(self.H*.915)
+        base_layer.alpha_composite(Image.fromarray(target).crop((0, footer_y, self.W, self.H)), (0, footer_y))
+        base_rgb = np.asarray(base_layer)[:, :, :3][:, :, ::-1].astype(np.float32)
+        base = frame.astype(np.float32) * (1.0 - bg_alpha) + base_rgb * bg_alpha
         overlay = Image.new("RGBA", (self.W, self.H), (0,0,0,0))
         draw = ImageDraw.Draw(overlay)
         n = len(self.labels)
