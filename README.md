@@ -82,3 +82,12 @@ YouTube may not make URLs in Shorts descriptions or comments clickable. The pinn
 - Hashtags: https://support.google.com/youtube/answer/6390658
 - Video tags: https://support.google.com/youtube/answer/146402
 - Shorts link behavior: https://support.google.com/youtube/answer/13748639
+
+
+## Fast product-list Shorts
+
+Choose **list** in the Shorts workflow for a dedicated 3–10 product list run. It reads the exact product order from list.yaml, speaks one short name per product, and ends with “The links are in the comments.” It does not call the script-generation LLM.
+
+For each product, the renderer selects one readable still image from that product's assets/ folder. This mode ignores selection.json, skips local asset prescanning and all image/video vision providers or fallbacks, and skips thumbnail analysis. It requires at least one readable image and an affiliate URL for every listed product.
+
+The existing best, one, two, three, four, and five templates continue through their existing workflow paths.
