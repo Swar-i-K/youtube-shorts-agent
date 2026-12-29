@@ -72,6 +72,7 @@ jobs:
           adapter = open("render_shorts.py", encoding="utf-8").read()
           assert 'cfg["disclosure"]["mode"] = "description_only"' in adapter, "Affiliate disclosure must stay out of the video"
           assert "_list_fast_asset_index" in adapter and "build_index_for = fast_index" in adapter, "List mode must bypass asset analysis and selection"
+          assert "selection_module.record_usage = lambda" in adapter, "List mode must not read or update selection usage history"
           assert "generate_thumbnail" in adapter and "Skipped for list fast mode" in adapter, "List mode must skip vision-based thumbnail work"
           assert 'cta_rows[0]["section"] = "outro"' in adapter, "The required CTA must occupy the renderer's outro slot"
           assert 'segment.pop("endcard", None)' in adapter, "Renderer must not add a promotional end card"

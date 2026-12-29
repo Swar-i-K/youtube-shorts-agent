@@ -152,7 +152,9 @@ def main() -> None:
         def fast_index(project, cfg, **kwargs):
             return _list_fast_asset_index(project)
         cli.A.build_index_for = fast_index
-        # No image/video provider, local prescan, selection manifest or thumbnail analysis runs in list mode.
+        from adagent import selection as selection_module
+        selection_module.record_usage = lambda *args, **kwargs: None
+        # No image/video provider, local prescan, selection manifest, usage-history update or thumbnail analysis runs in list mode.
         cli.TH.generate_thumbnail = lambda *args, **kwargs: "Skipped for list fast mode"
 
     project_name = os.environ.get("VIDEO_PROJECT", "").strip()
