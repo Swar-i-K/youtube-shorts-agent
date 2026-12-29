@@ -606,16 +606,16 @@ def enforce_shorts_cta(segs: list, project) -> list:
         if banned.search(text):
             continue
         narration = cta_pattern.sub("", text)
-        narration = re.sub(r"\\s+", " ", narration).strip(" \\t,;:-")
-        narration = re.sub(r"\\s+([.!?])", r"\\1", narration)
+        narration = re.sub(r"\s+", " ", narration)
+        narration = re.sub(r"\s+([.!?])", r"\1", narration)
         narration = re.sub(r"[.!?]{2,}", ".", narration).strip()
-        if not narration or len(re.findall(r"[A-Za-z0-9'’\\-]+", narration)) < 3:
+        if not narration or len(re.findall(r"[A-Za-z0-9'’\-]+", narration)) < 3:
             continue
         cleaned = dict(segment)
         cleaned["text"] = narration
         kept.append(cleaned)
     if project.kind == "compare":
-        kept = [x for x in kept if re.fullmatch(r"product_\\d+", x["section"])]
+        kept = [x for x in kept if re.fullmatch(r"product_\d+", x["section"])]
     else:
         kept = [x for x in kept if x["section"] in {"features", "in_use", "limits"}]
     kept.append({
