@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,39}$")
-SOURCE_NAMES = ("amazon-video-agent", "affiliate-control-center")
+SOURCE_NAMES = ("amazon-video-agent", "affiliate-auto-video-gen")
 
 
 class ProjectSourceError(RuntimeError):
@@ -44,7 +44,7 @@ def resolve_project_source(
     project_name: str,
     source_choice: str,
     video_agent_projects: Path,
-    affiliate_control_center_projects: Path,
+    affiliate_auto_video_gen_projects: Path,
 ) -> tuple[str, Path]:
     """Resolve a project source. Auto preserves existing video-agent preference on collisions."""
     project_name = str(project_name or "").strip()
@@ -55,12 +55,12 @@ def resolve_project_source(
 
     roots = {
         "amazon-video-agent": Path(video_agent_projects),
-        "affiliate-control-center": Path(affiliate_control_center_projects),
+        "affiliate-auto-video-gen": Path(affiliate_auto_video_gen_projects),
     }
     choice = str(source_choice or "auto").strip().lower()
     if choice not in ("auto", *SOURCE_NAMES):
         raise ProjectSourceError(
-            "project_source must be auto, amazon-video-agent, or affiliate-control-center."
+            "project_source must be auto, amazon-video-agent, or affiliate-auto-video-gen."
         )
 
     found = {
@@ -144,22 +144,22 @@ def prepare_project(
     *,
     shorts_root: Path,
     video_agent_root: Path,
-    affiliate_control_center_root: Path,
+    affiliate_auto_video_gen_root: Path,
     fetch_lfs: bool = False,
 ) -> dict:
     """Stage the selected project and linked product folders for script generation/rendering."""
     shorts_root = Path(shorts_root)
     video_agent_root = Path(video_agent_root)
-    affiliate_control_center_root = Path(affiliate_control_center_root)
+    affiliate_auto_video_gen_root = Path(affiliate_auto_video_gen_root)
     video_projects = video_agent_root / "projects"
-    affiliate_projects = affiliate_control_center_root / "projects"
+    affiliate_projects = affiliate_auto_video_gen_root / "projects"
 
     source_name, selected = resolve_project_source(
         project_name, source_choice, video_projects, affiliate_projects
     )
     source_repo = (
         video_agent_root if source_name == "amazon-video-agent"
-        else affiliate_control_center_root
+        else affiliate_auto_video_gen_root
     )
     source_projects = source_repo / "projects"
 
@@ -191,7 +191,7 @@ def prepare_project(
     # Rendering always runs from the checked-out video-agent package. When the
     # control-center is selected, stage its exact folders there, replacing any
     # same-named video-agent folders so facts/assets cannot be mixed.
-    if source_name == "affiliate-control-center":
+    if source_name == "affiliate-auto-video-gen":
         for folder in staged_sources:
             _copy_project_folder(folder, video_projects / folder.name)
 
@@ -210,7 +210,7 @@ def main() -> None:
         os.environ.get("PROJECT_SOURCE", "auto"),
         shorts_root=root,
         video_agent_root=root / "video-agent",
-        affiliate_control_center_root=root / "affiliate-control-center",
+        affiliate_auto_video_gen_root=root / "affiliate-auto-video-gen",
         fetch_lfs=True,
     )
     github_output = os.environ.get("GITHUB_OUTPUT")

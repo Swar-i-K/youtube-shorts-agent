@@ -47,10 +47,11 @@ jobs:
           assert "workflow_dispatch" in youtube.get("on", {}), "Shorts workflow must remain manually runnable"
           dispatch_inputs = youtube["on"]["workflow_dispatch"]["inputs"]
           assert "project_source" in dispatch_inputs, "Shorts workflow must expose the source repository"
-          assert set(dispatch_inputs["project_source"]["options"]) == {"auto", "amazon-video-agent", "affiliate-control-center"}
+          assert "list" in dispatch_inputs["template"]["options"], "Shorts workflow must expose the fast list template"
+          assert set(dispatch_inputs["project_source"]["options"]) == {"auto", "amazon-video-agent", "affiliate-auto-video-gen"}
           steps = youtube["jobs"]["create-shorts"]["steps"]
           names = [step.get("name", "") for step in steps]
-          assert any("Checkout Affiliate Control Center" in name for name in names), "Missing affiliate-control-center checkout"
+          assert any("Checkout Affiliate Auto Video Gen" in name for name in names), "Missing affiliate-auto-video-gen checkout"
           staging = next(step for step in steps if "Prepare project from the selected source repository" in step.get("name", ""))
           assert staging.get("id") == "prepare-source", "Source resolution must expose a step output"
           assert "project_sources.py" in staging.get("run", ""), "Workflow must use the shared project stager"
@@ -67,8 +68,11 @@ jobs:
           assert render.get("env", {}).get("PROJECT") == expected_project_output
           assert render.get("env", {}).get("SHORTS_FORMAT") == "true", "Shorts renderer needs its vertical Shorts mode"
           assert "render_shorts.py" in render["run"], "Workflow must use the isolated Shorts renderer adapter"
+          assert "affiliate-auto-video-gen" in open("project_sources.py", encoding="utf-8").read(), "Source resolver must use the renamed repo"
           adapter = open("render_shorts.py", encoding="utf-8").read()
           assert 'cfg["disclosure"]["mode"] = "description_only"' in adapter, "Affiliate disclosure must stay out of the video"
+          assert "_list_fast_asset_index" in adapter and "build_index_for = fast_index" in adapter, "List mode must bypass asset analysis and selection"
+          assert "generate_thumbnail" in adapter and "Skipped for list fast mode" in adapter, "List mode must skip vision-based thumbnail work"
           assert 'cta_rows[0]["section"] = "outro"' in adapter, "The required CTA must occupy the renderer's outro slot"
           assert 'segment.pop("endcard", None)' in adapter, "Renderer must not add a promotional end card"
           assert 'self.recap_start = float("inf")' in adapter, "List Shorts must not show the product-links recap card"
