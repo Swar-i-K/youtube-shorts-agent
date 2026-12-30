@@ -5,10 +5,15 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from PIL import Image
+
+VIDEO_AGENT_SRC = Path(__file__).resolve().parents[1] / "src" / "amazon-ad-agent"
+if VIDEO_AGENT_SRC.is_dir():
+    sys.path.insert(0, str(VIDEO_AGENT_SRC))
 
 from render_shorts import _list_fast_asset_index
 
@@ -32,7 +37,9 @@ class ListAssetSelectionTests(unittest.TestCase):
                 assets_dir=assets,
                 facts={"assets_pin": []},
             ))
-        self.project = SimpleNamespace(compare={
+        self.list_dir = self.root / "Top-3-Test-Products"
+        self.list_dir.mkdir(exist_ok=True)
+        self.project = SimpleNamespace(dir=self.list_dir, compare={
             "kind": "list",
             "products": self.products,
             "labels": ["Brand One", "Brand Two", "Brand Three"],
@@ -46,9 +53,10 @@ class ListAssetSelectionTests(unittest.TestCase):
 
     def test_uses_saved_selected_clip_per_product(self):
         for product in self.products:
-            (product.dir / "selection.json").write_text(json.dumps({
-                "products": {product.asin: ["product_image_01.jpg", "selected_demo.mp4"]}
-            }), encoding="utf-8")
+        (self.root / "Top-3-Test-Products" / "selection.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.root / "Top-3-Test-Products" / "selection.json").write_text(json.dumps({
+            "products": {product.asin: ["product_image_01.jpg", "selected_demo.mp4"] for product in self.products}
+        }), encoding="utf-8")
 
         with patch("adagent.common.video_info", side_effect=self.fake_video_info):
             entries = _list_fast_asset_index(self.project)
@@ -60,9 +68,10 @@ class ListAssetSelectionTests(unittest.TestCase):
 
     def test_saved_selection_is_authoritative_and_does_not_use_unselected_clip(self):
         for product in self.products:
-            (product.dir / "selection.json").write_text(json.dumps({
-                "products": {product.asin: ["product_image_01.jpg"]}
-            }), encoding="utf-8")
+        (self.root / "Top-3-Test-Products").mkdir(exist_ok=True)
+        (self.root / "Top-3-Test-Products" / "selection.json").write_text(json.dumps({
+            "products": {product.asin: ["product_image_01.jpg"] for product in self.products}
+        }), encoding="utf-8")
 
         with patch("adagent.common.video_info", side_effect=self.fake_video_info):
             entries = _list_fast_asset_index(self.project)
