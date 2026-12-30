@@ -210,7 +210,7 @@ def write_project(base: Path, project, cfg: dict, today: str) -> dict:
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     rows = []
     rows.append({"line": "h1", "section": "hook", "narration": script["segments"][0]["text"],
-                 "visual": "Fast opening; first product image may appear.", "product": "all"})
+                 "visual": "Fast opening; first source-selected product clip or fallback image may appear.", "product": "all"})
     for segment, product in zip(script["segments"][1:-1], project.products):
         rows.append({"line": segment["id"], "section": "products", "narration": segment["text"],
                      "visual": f"One image selected from {product.name}/assets/.", "product": product.name})
