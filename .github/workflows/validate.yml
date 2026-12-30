@@ -75,6 +75,8 @@ jobs:
           assert '"min_minutes": 0.05, "max_minutes": 0.49' in adapter, "Fast list mode must keep its under-30-second timing window"
           assert "_list_fast_asset_index" in adapter and "build_index_for = fast_index" in adapter, "List mode must use the dedicated fast media selector"
           assert "selection.json" in adapter and "video_info" in adapter, "Fast list mode must reuse saved clips and images and validate media"
+          list_mode = open("list_mode.py", encoding="utf-8").read()
+          assert "estimated > 30.0" in list_mode, "Fast list script generation must enforce the 30-second ceiling"
           assert "selected_names(project, product)" in adapter, "List mode must read the list-project selection manifest by product ASIN"
           assert "selection_module.record_usage = lambda" in adapter, "List mode must not mutate source-project footage usage history"
           assert "generate_thumbnail" in adapter and "Skipped for list fast mode" in adapter, "List mode must skip vision-based thumbnail work"
