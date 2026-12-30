@@ -67,65 +67,137 @@ def _build_render_args(project_name: str, template: str, voice: str) -> Namespac
 
 
 def _list_fast_asset_index(project):
-    """Choose exactly one readable still per list product without invoking any asset analyser."""
-    if not project.compare or project.compare.get("kind") != "list":
-        raise SystemExit("The list template requires a list.yaml render project.")
+    """Reuse each product's saved source selection: selected clip first, then selected still.
+
+    If no usable saved selection exists, fall back to the product folder's own media.
+    This keeps list Shorts deterministic and avoids vision/LLM asset analysis.
+    """
+    import json
+    from adagent.common import video_info
     from PIL import Image
 
+    if not project.compare or project.compare.get("kind") != "list":
+        raise SystemExit("The list template requires a list.yaml render project.")
+
     image_ext = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+    video_ext = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
     entries = []
-    for index, (product, label) in enumerate(zip(project.compare["products"], project.compare["labels"]), 1):
-        folder = product.assets_dir
-        if not folder.is_dir():
-            raise SystemExit(f"{product.asin}: assets/ folder is missing.")
-        candidates = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in image_ext]
-        pinned_values = product.facts.get("assets_pin") or []
-        if isinstance(pinned_values, str):
-            pinned_values = [pinned_values]
-        pinned = {str(x).casefold() for x in pinned_values}
-        def rank(path):
-            stem = re.sub(r"[^a-z0-9]+", "", path.stem.casefold())
-            if path.name.casefold() in pinned:
-                return (0, path.name.casefold())
-            if stem in {"productimage01", "productimage1", "main", "primary", "hero", "image01", "image1"}:
-                return (1, path.name.casefold())
-            return (2, path.name.casefold())
-        chosen = None
-        width = height = 0
-        for path in sorted(candidates, key=rank):
+
+    def selected_names(project, product):
+        # Comparison/list selections are stored once at the list-project root,
+        # keyed by each linked product ASIN. Also accept a per-product manifest
+        # for projects created by older/custom workflows.
+        manifests = [project.dir / "selection.json", product.dir / "selection.json"]
+        for manifest in manifests:
+            if not manifest.is_file():
+                continue
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                by_product = data.get("products") or {}
+                names = by_product.get(product.asin)
+                if names is None:
+                    names = by_product.get(product.asin.upper())
+                if names is not None:
+                    return [str(name) for name in names]
+            except (OSError, ValueError, TypeError):
+                print(f"  WARNING: ignoring unreadable selection manifest: {manifest}")
+        return None
+
+    def inspect(path, product, index, label):
+        suffix = path.suffix.lower()
+        if suffix in image_ext:
             try:
                 with Image.open(path) as im:
                     im.verify()
                 with Image.open(path) as im:
                     width, height = im.size
-                if width > 0 and height > 0:
-                    chosen = path
-                    break
+                if width <= 0 or height <= 0:
+                    return None
+                kind, duration = "image", 0.0
             except Exception:
-                continue
-        if chosen is None:
-            raise SystemExit(f"{product.asin}: no readable product image found in {folder}; list mode requires one image per product.")
-        entries.append({
+                return None
+        elif suffix in video_ext:
+            try:
+                info = video_info(path)
+                width, height = int(info["width"]), int(info["height"])
+                duration = float(info["duration"])
+                if width <= 0 or height <= 0 or duration < 1.5:
+                    return None
+                kind = "clip"
+            except Exception:
+                return None
+        else:
+            return None
+
+        return {
             "id": f"P{index}-A01",
-            "file": chosen.name,
-            "kind": "image",
+            "file": path.name,
+            "kind": kind,
             "usable": True,
             "reason": "",
-            "description": f"{label} product image",
+            "description": f"{label} {'video clip' if kind == 'clip' else 'product image'}",
             "shows_product": True,
             "price_ui": False,
             "logo_watermark": False,
-            "width": int(width),
-            "height": int(height),
-            "duration": 0.0,
-            "path": str(chosen),
+            "width": width,
+            "height": height,
+            "duration": duration,
+            "path": str(path),
             "product": str(index),
             "label": label,
-        })
-        print(f"  list image {index}/{len(project.compare['products'])}: {product.asin}/{chosen.name}")
+        }
+
+    for index, (product, label) in enumerate(zip(project.compare["products"], project.compare["labels"]), 1):
+        folder = product.assets_dir
+        if not folder.is_dir():
+            raise SystemExit(f"{product.asin}: assets/ folder is missing.")
+
+        available = {p.name: p for p in folder.iterdir()
+                     if p.is_file() and p.suffix.lower() in image_ext | video_ext}
+        saved = selected_names(project, product)
+        pinned_values = product.facts.get("assets_pin") or []
+        if isinstance(pinned_values, str):
+            pinned_values = [pinned_values]
+        pinned = {str(x).casefold() for x in pinned_values}
+
+        # A valid saved selection is authoritative. Do not silently pull in an
+        # unselected clip or image from the source folder.
+        candidates = ([available[name] for name in saved if name in available]
+                      if saved is not None else list(available.values()))
+
+        def rank(path):
+            is_pinned = path.name.casefold() in pinned
+            is_clip = path.suffix.lower() in video_ext
+            return (0 if is_pinned else 1, 0 if is_clip else 1, path.name.casefold())
+
+        chosen = None
+        entry = None
+        for path in sorted(candidates, key=rank):
+            entry = inspect(path, product, index, label)
+            if entry is not None:
+                chosen = path
+                break
+
+        # If every saved file disappeared or became unreadable, recover from
+        # the remaining media rather than failing the whole Shorts workflow.
+        if chosen is None and saved is not None:
+            print(f"  WARNING: {product.asin}: saved selection has no readable media; using folder fallback.")
+            for path in sorted(available.values(), key=rank):
+                entry = inspect(path, product, index, label)
+                if entry is not None:
+                    chosen = path
+                    break
+
+        if chosen is None:
+            raise SystemExit(
+                f"{product.asin}: no readable selected video clip or product image found in {folder}."
+            )
+
+        entries.append(entry)
+        print(f"  list media {index}/{len(project.compare['products'])}: "
+              f"{product.asin}/{chosen.name} ({entry['kind']})")
+
     return entries
-
-
 def main() -> None:
     root = Path(__file__).resolve().parent
     video_root = root / "video-agent"

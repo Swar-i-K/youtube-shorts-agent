@@ -25,7 +25,7 @@ def _product_label(product, fallback: str) -> str:
     return _clean(facts.get("short_name") or facts.get("brand") or facts.get("product_name") or fallback)
 
 
-def validate(project) -> tuple[list[str], list[str]]:
+def validate(project, cfg: dict | None = None) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
     if project.conf.get("shorts_source_kind") != "list":
         errors.append("The list template requires list.yaml.")
@@ -39,6 +39,12 @@ def validate(project) -> tuple[list[str], list[str]]:
     for product in project.products:
         if not _clean(product.facts.get("affiliate_url")):
             errors.append(f"{product.name}: facts.yaml is missing affiliate_url (needed for the pinned comment).")
+    estimated = build_script(project, cfg or {})["estimated_seconds"]
+    if estimated > 30.0:
+        errors.append(
+            f"Estimated narration is {estimated:.1f} seconds; fast list Shorts must stay at or below 30 seconds. "
+            "Shorten product short_name values or reduce the spoken hook."
+        )
     if not _clean(project.conf.get("title")):
         warnings.append("list.yaml has no title; the category will be used for the upload title and hook.")
     return errors, warnings
@@ -158,8 +164,8 @@ def write_project(base: Path, project, cfg: dict, today: str) -> dict:
             f"# Fast list Shorts brief: {project.name}", "",
             f"- Products: {len(project.products)}; exact order from list.yaml.",
             "- Narration: problem/topic hook, one short product name per item, one comments CTA.",
-            "- Assets: one existing image per product; selection.json video entries are ignored.",
-            "- Asset analysis: bypassed entirely; no vision model, fallback provider or local asset pre-scan.",
+            "- Assets: one source-selected clip per product when available; otherwise one readable product image. selection.json is respected.",
+            "- Asset analysis: bypassed; no vision model or local pre-scan. Existing source footage selections are reused.",
             f"- Estimated duration: {script['estimated_seconds']} seconds.", f"- Run date: {today}", ""
         ]), encoding="utf-8"
     )
