@@ -62,9 +62,9 @@ def _existing_longform_hook(project) -> str | None:
     return None
 
 
-def _fallback_problem_hook(topic: str) -> str:
+def _fallback_problem_hook(topic: str, category: str = "") -> str:
     """Generate a short problem-led hook when no source long-form script exists."""
-    value = topic.casefold()
+    value = f"{category} {topic}".casefold()
     if any(term in value for term in ("heated coffee mug", "heated mugs", "mug warmer", "coffee mug")):
         return "Tired of your coffee going cold?"
     if any(term in value for term in ("draft", "window insulation", "weather strip", "door seal")):
@@ -135,7 +135,7 @@ def build_script(project, cfg: dict) -> dict:
             hook = f"{hook} Here are {count} picks."
         script_origin = "existing_long_form_script"
     else:
-        hook = f"{_fallback_problem_hook(topic)} Here are {count} picks."
+        hook = f"{_fallback_problem_hook(topic, _clean(project.conf.get('category') or project.facts.get('category')))} Here are {count} picks."
         script_origin = "generated_from_project_facts"
     labels = [_product_label(p, p.name) for p in project.products]
     segments = [{"id": "h1", "section": "hook", "text": hook, "product": "all", "priority": 2}]
