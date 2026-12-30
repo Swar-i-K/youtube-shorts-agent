@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -51,13 +51,15 @@ class ListAssetSelectionTests(unittest.TestCase):
     def fake_video_info(self, path):
         return {"width": 1280, "height": 720, "duration": 8.0, "fps": 30.0}
 
-    def test_uses_saved_selected_clip_per_product(self):
-        for product in self.products:
-        (self.root / "Top-3-Test-Products" / "selection.json").parent.mkdir(parents=True, exist_ok=True)
-        (self.root / "Top-3-Test-Products" / "selection.json").write_text(json.dumps({
-            "products": {product.asin: ["product_image_01.jpg", "selected_demo.mp4"] for product in self.products}
+    def write_selection(self, filenames):
+        (self.list_dir / "selection.json").write_text(json.dumps({
+            "products": {
+                product.asin: filenames for product in self.products
+            }
         }), encoding="utf-8")
 
+    def test_uses_saved_selected_clip_per_product(self):
+        self.write_selection(["product_image_01.jpg", "selected_demo.mp4"])
         with patch("adagent.common.video_info", side_effect=self.fake_video_info):
             entries = _list_fast_asset_index(self.project)
 
@@ -67,12 +69,7 @@ class ListAssetSelectionTests(unittest.TestCase):
         self.assertTrue(all(entry["usable"] and entry["duration"] == 8.0 for entry in entries))
 
     def test_saved_selection_is_authoritative_and_does_not_use_unselected_clip(self):
-        for product in self.products:
-        (self.root / "Top-3-Test-Products").mkdir(exist_ok=True)
-        (self.root / "Top-3-Test-Products" / "selection.json").write_text(json.dumps({
-            "products": {product.asin: ["product_image_01.jpg"] for product in self.products}
-        }), encoding="utf-8")
-
+        self.write_selection(["product_image_01.jpg"])
         with patch("adagent.common.video_info", side_effect=self.fake_video_info):
             entries = _list_fast_asset_index(self.project)
 
