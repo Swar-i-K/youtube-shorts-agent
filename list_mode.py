@@ -158,8 +158,8 @@ def write_project(base: Path, project, cfg: dict, today: str) -> dict:
             f"# Fast list Shorts brief: {project.name}", "",
             f"- Products: {len(project.products)}; exact order from list.yaml.",
             "- Narration: problem/topic hook, one short product name per item, one comments CTA.",
-            "- Assets: one existing image per product; selection.json video entries are ignored.",
-            "- Asset analysis: bypassed entirely; no vision model, fallback provider or local asset pre-scan.",
+            "- Assets: one source-selected clip per product when available; otherwise one readable product image. selection.json is respected.",
+            "- Asset analysis: bypassed; no vision model or local pre-scan. Existing source footage selections are reused.",
             f"- Estimated duration: {script['estimated_seconds']} seconds.", f"- Run date: {today}", ""
         ]), encoding="utf-8"
     )
