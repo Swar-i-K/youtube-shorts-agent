@@ -25,7 +25,7 @@ def _product_label(product, fallback: str) -> str:
     return _clean(facts.get("short_name") or facts.get("brand") or facts.get("product_name") or fallback)
 
 
-def validate(project) -> tuple[list[str], list[str]]:
+def validate(project, cfg: dict | None = None) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
     if project.conf.get("shorts_source_kind") != "list":
         errors.append("The list template requires list.yaml.")
@@ -39,6 +39,12 @@ def validate(project) -> tuple[list[str], list[str]]:
     for product in project.products:
         if not _clean(product.facts.get("affiliate_url")):
             errors.append(f"{product.name}: facts.yaml is missing affiliate_url (needed for the pinned comment).")
+    estimated = build_script(project, cfg or {})["estimated_seconds"]
+    if estimated > 30.0:
+        errors.append(
+            f"Estimated narration is {estimated:.1f} seconds; fast list Shorts must stay at or below 30 seconds. "
+            "Shorten product short_name values or reduce the spoken hook."
+        )
     if not _clean(project.conf.get("title")):
         warnings.append("list.yaml has no title; the category will be used for the upload title and hook.")
     return errors, warnings
