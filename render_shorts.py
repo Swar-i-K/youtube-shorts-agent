@@ -83,20 +83,25 @@ def _list_fast_asset_index(project):
     video_ext = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
     entries = []
 
-    def selected_names(product):
-        manifest = product.dir / "selection.json"
-        if not manifest.is_file():
-            return None
-        try:
-            data = json.loads(manifest.read_text(encoding="utf-8"))
-            by_product = data.get("products") or {}
-            names = by_product.get(product.asin)
-            if names is None:
-                names = by_product.get(product.asin.upper())
-            return [str(name) for name in names or []] if names is not None else None
-        except (OSError, ValueError, TypeError):
-            print(f"  WARNING: ignoring unreadable selection manifest: {manifest}")
-            return None
+    def selected_names(project, product):
+        # Comparison/list selections are stored once at the list-project root,
+        # keyed by each linked product ASIN. Also accept a per-product manifest
+        # for projects created by older/custom workflows.
+        manifests = [project.dir / "selection.json", product.dir / "selection.json"]
+        for manifest in manifests:
+            if not manifest.is_file():
+                continue
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                by_product = data.get("products") or {}
+                names = by_product.get(product.asin)
+                if names is None:
+                    names = by_product.get(product.asin.upper())
+                if names is not None:
+                    return [str(name) for name in names]
+            except (OSError, ValueError, TypeError):
+                print(f"  WARNING: ignoring unreadable selection manifest: {manifest}")
+        return None
 
     def inspect(path, product, index, label):
         suffix = path.suffix.lower()
@@ -149,7 +154,7 @@ def _list_fast_asset_index(project):
 
         available = {p.name: p for p in folder.iterdir()
                      if p.is_file() and p.suffix.lower() in image_ext | video_ext}
-        saved = selected_names(product)
+        saved = selected_names(project, product)
         pinned_values = product.facts.get("assets_pin") or []
         if isinstance(pinned_values, str):
             pinned_values = [pinned_values]
