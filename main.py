@@ -79,7 +79,7 @@ def run(root: Path = ROOT, cfg: dict | None = None, only: str | None = None, out
             if template == "list":
                 if p.conf.get("shorts_source_kind") != "list":
                     raise proj.ProjectError("The list template can only run on a project containing list.yaml.")
-                errors, warnings = list_mode.validate(p)
+                errors, warnings = list_mode.validate(p, cfg)
                 if errors:
                     r.update(status="blocked", detail="; ".join(errors), dir=exporters.write_blocked(out_base, name, errors, warnings))
                 else:
