@@ -74,7 +74,7 @@ jobs:
           assert '"min_minutes": 0.10, "max_minutes": 0.50' in adapter, "Existing Shorts templates must keep their timing window"
           assert '"min_minutes": 0.05, "max_minutes": 0.49' in adapter, "Fast list mode must keep its under-30-second timing window"
           assert "_list_fast_asset_index" in adapter and "build_index_for = fast_index" in adapter, "List mode must bypass asset analysis and selection"
-          assert "selection_module.record_usage = lambda" in adapter, "List mode must not read or update selection usage history"
+          assert "selection_module.record_usage = lambda" in adapter, "List mode must not mutate source-project footage usage history"
           assert "generate_thumbnail" in adapter and "Skipped for list fast mode" in adapter, "List mode must skip vision-based thumbnail work"
           assert 'cta_rows[0]["section"] = "outro"' in adapter, "The required CTA must occupy the renderer's outro slot"
           assert 'segment.pop("endcard", None)' in adapter, "Renderer must not add a promotional end card"
@@ -90,7 +90,7 @@ jobs:
       - name: Test fast list script generation
         run: python -m unittest discover -s tests -p "test_list_mode.py" -v
 
-      - name: Test one-image-per-product list asset selection
+      - name: Test saved-source-media list asset selection
         run: python -m unittest discover -s tests -p "test_list_asset_selection.py" -v
 
       - name: Test dual-repository project staging
