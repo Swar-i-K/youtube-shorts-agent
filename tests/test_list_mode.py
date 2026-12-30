@@ -37,10 +37,10 @@ class FastListTests(unittest.TestCase):
 
     def test_fast_script_reuses_problem_hook_from_existing_longform_script(self):
         (self.project_dir / "script.md").write_text(
-            "## hook\\n"
-            "[1] Tired of feeling a cold breeze sneaking through every window and door crack? | assets: P1-A04 | p: 1\\n"
-            "[I1] If you are new here, subscribe to the channel. | p: 2\\n"
-            "## criteria\\n",
+            "## hook\n"
+            "[1] Tired of feeling a cold breeze sneaking through every window and door crack? | assets: P1-A04 | p: 1\n"
+            "[I1] If you are new here, subscribe to the channel. | p: 2\n"
+            "## criteria\n",
             encoding="utf-8",
         )
         script = list_mode.build_script(self.project, self.cfg)
