@@ -46,8 +46,28 @@ class FastListTests(unittest.TestCase):
 
     def test_validation_requires_affiliate_urls_and_unique_spoken_names(self):
         self.products[1].facts["affiliate_url"] = ""
-        errors, _ = list_mode.validate(self.project)
+        errors, _ = list_mode.validate(self.project, self.cfg)
         self.assertTrue(any("affiliate_url" in error for error in errors))
+
+    def test_validation_blocks_narration_over_30_seconds(self):
+        products = [
+            SimpleNamespace(name=f"B0TEST{i:04d}", facts={
+                "short_name": ("Brand " + str(i) + " " + " ".join(["product"] * 12)),
+                "brand": f"Brand {i}",
+                "product_name": f"Brand {i} product",
+                "affiliate_url": f"https://link.amazon/{i}",
+            })
+            for i in range(10)
+        ]
+        project = SimpleNamespace(
+            name="Top-10-Test-Products",
+            products=products,
+            labels=[f"Brand {i}" for i in range(10)],
+            facts={"category": "test products", "keywords": []},
+            conf={"shorts_source_kind": "list", "title": "Top 10 test products", "order": "countdown"},
+        )
+        errors, _ = list_mode.validate(project, self.cfg)
+        self.assertTrue(any("at or below 30 seconds" in error for error in errors))
 
 
 if __name__ == "__main__":
