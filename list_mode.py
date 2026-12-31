@@ -20,6 +20,63 @@ def _topic(project) -> str:
     return title or _clean(project.facts.get("category")) or "these products"
 
 
+def _existing_longform_hook(project) -> str | None:
+    """Read the first useful spoken hook line from a source project's long-form script."""
+    project_dir = getattr(project, "dir", None)
+    if not project_dir:
+        return None
+    path = Path(project_dir) / "script.md"
+    if not path.is_file():
+        return None
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return None
+
+    in_hook = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.lower() == "## hook":
+            in_hook = True
+            continue
+        if in_hook and stripped.startswith("## "):
+            break
+        if not in_hook or not stripped.startswith("["):
+            continue
+        narration = stripped.split("|", 1)[0]
+        narration = re.sub(r"^\[[^]]+\]\s*", "", narration)
+        narration = _clean(narration)
+        if not narration or re.search(r"\b(subscribe|let'?s dive|smash that like)\b", narration, re.I):
+            continue
+        sentence = re.split(r"(?<=[.!?])\s+", narration)[0].strip()
+        if len(sentence.split()) >= 4:
+            return sentence
+
+    # Older scripts sometimes have only the metadata intro and no explicit hook section.
+    for line in lines:
+        if line.strip().upper().startswith("# INTRO:"):
+            intro = _clean(line.split(":", 1)[1])
+            sentence = re.split(r"(?<=[.!?])\s+", intro)[0].strip()
+            if len(sentence.split()) >= 4:
+                return sentence
+    return None
+
+
+def _fallback_problem_hook(topic: str, category: str = "") -> str:
+    """Generate a short problem-led hook when no source long-form script exists."""
+    value = f"{category} {topic}".casefold()
+    if any(term in value for term in ("heated coffee mug", "heated mugs", "mug warmer", "coffee mug")):
+        return "Tired of your coffee going cold?"
+    if any(term in value for term in ("draft", "window insulation", "weather strip", "door seal")):
+        return "Feeling cold drafts around your doors and windows?"
+    if "shower steamer" in value:
+        return "Want a more relaxing shower?"
+    if "candle warmer" in value:
+        return "Want candle fragrance without an open flame?"
+    if "air purifier" in value:
+        return "Trying to improve the air in your home?"
+    return f"Need a practical solution for {topic}?"
+
 def _product_label(product, fallback: str) -> str:
     facts = product.facts
     return _clean(facts.get("short_name") or facts.get("brand") or facts.get("product_name") or fallback)
@@ -71,7 +128,15 @@ def build_script(project, cfg: dict) -> dict:
     count = len(project.products)
     title = _clean(project.conf.get("title")) or f"Top {count} {_clean(project.facts.get('category'))} picks"
     topic = _topic(project)
-    hook = f"Looking for {topic}? Check out these {count} picks."
+    source_hook = _existing_longform_hook(project)
+    if source_hook:
+        hook = source_hook
+        if not re.search(r"\b(here are|check out|meet)\b", hook, re.I):
+            hook = f"{hook} Here are {count} picks."
+        script_origin = "existing_long_form_script"
+    else:
+        hook = f"{_fallback_problem_hook(topic, _clean(project.conf.get('category') or project.facts.get('category')))} Here are {count} picks."
+        script_origin = "generated_from_project_facts"
     labels = [_product_label(p, p.name) for p in project.products]
     segments = [{"id": "h1", "section": "hook", "text": hook, "product": "all", "priority": 2}]
     for index, label in enumerate(labels, 1):
@@ -89,6 +154,7 @@ def build_script(project, cfg: dict) -> dict:
         "tags": [_clean(x) for x in (project.facts.get("keywords") or project.conf.get("keywords") or []) if _clean(x)][:15],
         "hashtags": _hashtags(project),
         "angle": "list",
+        "script_origin": script_origin,
         "order": project.conf.get("order", "countdown"),
         "segments": segments,
         "estimated_seconds": round(seconds, 2),
@@ -144,7 +210,7 @@ def write_project(base: Path, project, cfg: dict, today: str) -> dict:
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     rows = []
     rows.append({"line": "h1", "section": "hook", "narration": script["segments"][0]["text"],
-                 "visual": "Fast opening; first product image may appear.", "product": "all"})
+                 "visual": "Fast opening; first source-selected product clip or fallback image may appear.", "product": "all"})
     for segment, product in zip(script["segments"][1:-1], project.products):
         rows.append({"line": segment["id"], "section": "products", "narration": segment["text"],
                      "visual": f"One image selected from {product.name}/assets/.", "product": product.name})
@@ -163,7 +229,8 @@ def write_project(base: Path, project, cfg: dict, today: str) -> dict:
         "\n".join([
             f"# Fast list Shorts brief: {project.name}", "",
             f"- Products: {len(project.products)}; exact order from list.yaml.",
-            "- Narration: problem/topic hook, one short product name per item, one comments CTA.",
+            "- Narration: source long-form hook when available (otherwise a generated problem hook), one short product name per item, one comments CTA.",
+            f"- Script source: {script['script_origin']}.",
             "- Assets: one source-selected clip per product when available; otherwise one readable product image. selection.json is respected.",
             "- Asset analysis: bypassed; no vision model or local pre-scan. Existing source footage selections are reused.",
             f"- Estimated duration: {script['estimated_seconds']} seconds.", f"- Run date: {today}", ""

@@ -77,6 +77,8 @@ jobs:
           assert "selection.json" in adapter and "video_info" in adapter, "Fast list mode must reuse saved clips and images and validate media"
           list_mode = open("list_mode.py", encoding="utf-8").read()
           assert "estimated > 30.0" in list_mode, "Fast list script generation must enforce the 30-second ceiling"
+          assert "_existing_longform_hook" in list_mode and "existing_long_form_script" in list_mode, "List Shorts must reuse an existing source long-form hook"
+          assert "_fallback_problem_hook" in list_mode and "generated_from_project_facts" in list_mode, "List Shorts must generate a problem hook when no source script exists"
           assert "selected_names(project, product)" in adapter, "List mode must read the list-project selection manifest by product ASIN"
           assert "selection_module.record_usage = lambda" in adapter, "List mode must not mutate source-project footage usage history"
           assert "generate_thumbnail" in adapter and "Skipped for list fast mode" in adapter, "List mode must skip vision-based thumbnail work"

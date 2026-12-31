@@ -18,8 +18,12 @@ class FastListTests(unittest.TestCase):
             })
             for i in range(1, 6)
         ]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project_dir = Path(self.tmp.name) / "Top-5-Test-Products"
+        self.project_dir.mkdir()
         self.project = SimpleNamespace(
             name="Top-5-Test-Products",
+            dir=self.project_dir,
             products=self.products,
             labels=[f"Brand {i}" for i in range(1, 6)],
             facts={"category": "test products", "keywords": ["test products", "product list"]},
@@ -27,6 +31,33 @@ class FastListTests(unittest.TestCase):
         )
         self.cfg = {"shorts_timing": {"wpm": 155, "pause_sentence": 0.12, "pause_section": 0.04,
                                      "lead_in": 0.2, "tail": 2.0}}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fast_script_reuses_problem_hook_from_existing_longform_script(self):
+        (self.project_dir / "script.md").write_text(
+            "## hook\n"
+            "[1] Tired of feeling a cold breeze sneaking through every window and door crack? | assets: P1-A04 | p: 1\n"
+            "[I1] If you are new here, subscribe to the channel. | p: 2\n"
+            "## criteria\n",
+            encoding="utf-8",
+        )
+        script = list_mode.build_script(self.project, self.cfg)
+        self.assertEqual(
+            script["segments"][0]["text"],
+            "Tired of feeling a cold breeze sneaking through every window and door crack? Here are 5 picks.",
+        )
+        self.assertEqual(script["script_origin"], "existing_long_form_script")
+
+    def test_fast_script_generates_problem_hook_when_no_longform_script_exists(self):
+        self.project.facts["category"] = "heated coffee mugs and mug warmers"
+        script = list_mode.build_script(self.project, self.cfg)
+        self.assertEqual(
+            script["segments"][0]["text"],
+            "Tired of your coffee going cold? Here are 5 picks.",
+        )
+        self.assertEqual(script["script_origin"], "generated_from_project_facts")
 
     def test_fast_script_keeps_all_products_in_source_order_and_one_cta(self):
         script = list_mode.build_script(self.project, self.cfg)
