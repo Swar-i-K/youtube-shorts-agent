@@ -736,11 +736,61 @@ def make_script(project, cfg: dict, style_text: str) -> dict:
     if changed:
         notes.append(f"{changed} extra exclamation mark(s) became full stops (limit {cfg['voice']['max_exclamations']}).")
 
-    # ---- the video agent's length window
-    est, cut = estimate_minutes(segs, cfg), []
+    # ---- dedicated Shorts duration repair: compact wording, never cut products/lines
+    if cfg.get("length") == "shorts":
+        cta = "The link is in the comments." if project.kind == "single" else "The links are in the comments."
+        for duration_round in range(2):
+            current_est = estimate_minutes(segs, cfg)
+            if current_est <= hi:
+                break
+            section_counts = {}
+            for row in segs:
+                if row["text"] != cta:
+                    section_counts[row["section"]] = section_counts.get(row["section"], 0) + 1
+            duration_prompt = (
+                "Shorten this YouTube Shorts narration so its estimated spoken duration is at most 30 seconds. "
+                "This is a wording-compression task, NOT a rewrite or content-cutting task. "
+                "Preserve every product, every narration segment, each product's exact spoken name, and every distinct factual point, "
+                "including all qualifications, conditions, approximations, and limitations. Do not remove, merge, reorder, or add segments. "
+                "Only remove redundancy and tighten phrasing. Keep every product in its existing section and order. "
+                f"Keep the final CTA exactly once and verbatim: {cta!r}. "
+                "Return JSON only, with a top-level 'segments' array. Each segment must retain its original section and product identity.\n"
+                f"Current estimate: {current_est * 60:.1f} seconds; hard maximum: 30 seconds.\n"
+                f"Required non-CTA segment counts by section: {json.dumps(section_counts)}\n"
+                f"Current segments: {json.dumps([{'section': x['section'], 'product': x.get('product', 'all'), 'text': x['text']} for x in segs if x['text'] != cta], ensure_ascii=False)}\n"
+                f"CTA: {cta}"
+            )
+            try:
+                compacted = _ask(duration_prompt, cfg, 0.2)
+                compacted_raw = extract_model_segments(compacted)
+                candidate = validate_segments(compacted_raw, project, ctx, cfg)
+                candidate = enforce_shorts_cta(candidate, project)
+                candidate_counts = {}
+                for row in candidate:
+                    if row["text"] != cta:
+                        candidate_counts[row["section"]] = candidate_counts.get(row["section"], 0) + 1
+                candidate_fixes = [fix for row in candidate for fix in row.get("fix", [])]
+                candidate_issues = shorts_issues(candidate, project)
+                if candidate_counts != section_counts or candidate_fixes or candidate_issues:
+                    notes.append(f"Shorts duration repair {duration_round + 1} was rejected because it changed the segment structure or failed existing checks.")
+                    continue
+                if estimate_minutes(candidate, cfg) >= current_est:
+                    notes.append(f"Shorts duration repair {duration_round + 1} did not shorten the script; the safer draft was retained.")
+                    continue
+                segs = candidate
+                renumber(segs)
+                notes.append(f"Shorts wording was compacted in duration repair {duration_round + 1} without removing product segments.")
+            except llm.LLMUnavailable:
+                raise
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"Shorts duration repair {duration_round + 1} failed: {e}")
+        est = estimate_minutes(segs, cfg)
+    else:
+        est = estimate_minutes(segs, cfg)
+    cut = []
     if cfg.get("length") == "shorts":
         if est > hi:
-            raise RuntimeError(f"Shorts script estimates at {est:.2f} minutes, above the 30-second maximum. Shorten wording without removing any product or required facts.")
+            raise RuntimeError(f"Shorts script remains at {est:.2f} minutes after two wording-only duration repair attempts. No product or segment was removed; shorten the source narration or review the spoken facts.")
         if project.kind == "compare":
             required = [f"product_{i}" for i in range(1, len(project.products) + 1)]
             present = [s["section"] for s in segs if s["section"].startswith("product_")]
