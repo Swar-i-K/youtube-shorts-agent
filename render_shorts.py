@@ -35,10 +35,15 @@ def _apply_shorts_timing(cfg: dict, shorts_timing: dict | None = None) -> dict:
     return cfg
 
 def _apply_shorts_voice_rate(cfg: dict, voice_key: str) -> dict:
-    """Speed up the selected Edge male voice for Shorts only."""
+    """Apply the Shorts speech-rate adjustment to whichever Edge voice is selected.
+
+    The renderer's spoken-audio duration is authoritative. The script estimator uses
+    a nominal WPM and can under-estimate a particular neural voice; all Edge voices
+    therefore receive the same Shorts-only rate adjustment, not just edge_male.
+    """
     voice_options = cfg.get("voice", {}).get("options", {})
     selected = voice_options.get(voice_key)
-    if voice_key == "edge_male" and isinstance(selected, dict) and selected.get("provider") == "edge":
+    if isinstance(selected, dict) and selected.get("provider") == "edge":
         selected["rate"] = "+20%"
     return cfg
 
